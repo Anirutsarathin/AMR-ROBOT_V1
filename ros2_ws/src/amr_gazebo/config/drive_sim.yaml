@@ -1,0 +1,6 @@
+amr_sim_cmd_guard:
+  ros__parameters:
+    max_linear_velocity: 0.30  # m/s ขีดจำกัดความเร็วตามแกน X ของ base_link ทั้งสองทิศ
+    max_angular_velocity: 1.00  # rad/s ขีดจำกัดความเร็วหมุนรอบแกน Z ทั้งสองทิศ
+    command_timeout: 0.35  # s ตามนาฬิกา monotonic นับจากคำสั่งที่รับล่าสุด ก่อนสั่งศูนย์
+    publish_rate: 40.0  # Hz อัตราส่งคำสั่งไป bridge รวมการส่งศูนย์ซ้ำเมื่อหมดเวลา
