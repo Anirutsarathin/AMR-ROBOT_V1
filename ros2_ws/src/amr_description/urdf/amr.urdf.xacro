@@ -32,7 +32,7 @@
   <xacro:include filename="sensors.xacro"/>
 
   <xacro:property name="approved" value="${geometry.approved_body}"/>
-  <xacro:chassis spec="${body}" approved="${approved}"/>
+  <xacro:chassis spec="${body}" approved="${approved}" rear_proxy="${geometry.rear_collision_proxy}"/>
   <xacro:control_cabinet body="${body}" approved="${approved}"/>
   <xacro:lift_platform body="${body}" approved="${approved}"/>
   <xacro:drive_wheels spec="${config.simulation.drive_wheels}"/>

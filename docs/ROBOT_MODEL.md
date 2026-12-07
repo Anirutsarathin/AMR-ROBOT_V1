@@ -5,7 +5,7 @@
 | รายการ | สถานะ |
 |---|---|
 | AMR-005 | **Visual Model Accepted** — ผู้ใช้อนุมัติ Geometry V0.5 และผลตรวจ R10 |
-| Physics Validation | **Pending** — ยังต้องตรวจ collision และ dynamics ใน Gazebo |
+| Physics Validation | **PASS สำหรับ R04 Static Stability และ Joint Rotation แบบยึดโมเดล** — ยังไม่ได้ทดสอบการวิ่ง |
 | Hardware Calibration | **Pending** — ยังต้องวัดค่ากับรถจริง |
 
 ## แหล่งข้อมูลและการเปรียบเทียบ
@@ -67,15 +67,15 @@
 | RViz2 | PASS — เปิด launch จริง โหลด bevel mesh และตรวจภาพทั้งหกมุม เห็นทรงตู้ ขอบ bevel ช่องหน้าและแท่นยก |
 | TF ขณะรัน | PASS — รับ 17 edges เดิมทาง `/tf` และ `/tf_static` ตรวจ parent, translation และ rotation ตรงกับ URDF |
 | Clearance และแกน ultrasonic | PASS — ตัวถังต่ำสุด z=0.065 m ล้อทั้งสี่แตะ z=0 และแกน +X ของ ultrasonic ทั้งสามชี้ออกจากตัวถัง |
-| ล้อขับกับตัวถัง | CONFLICT — ครึ่งบนของล้อขับซ้อนกับ rear body ตั้งแต่ z=0.065 ถึง 0.130 m เพราะ V0.5 ใช้ rear body เต็มความกว้าง ขายึด caster และครึ่งในของเรือน ultrasonic ก็ล้ำเข้าไปในตัวถัง ส่วน IMU อยู่ภายในตู้ตามพิกัดใน HTML |
+| ล้อขับกับตัวถัง | R04 แก้ Collision ที่ซ้อนกับครึ่งบนของล้อขับด้วยกล่อง 4 ชิ้น ระยะหลบล้อขับ 10 มม. และล้อพยุง 1 มม. เรขาคณิต Visual และตำแหน่งเซนเซอร์ยังใช้ V0.5 |
 | แนวสแกน LiDAR | CONFLICT — ช่องด้านหน้าเปิดที่ระดับสแกน แต่ rear body เริ่มที่ x=0.125 และครอบ z=0.180 ทำให้บังแนวสแกนด้านหลังประมาณ 118.4° จากการคำนวณ ray กับรูปทรงในระนาบ |
-| Gazebo dynamics และรถจริง | NOT TESTED — ยังต้องวัดตำแหน่ง wheel wells, effective wheel separation, รัศมีภายใต้โหลด, encoder ticks/rev, sensor FoV, มวล และ inertia |
+| Gazebo dynamics และรถจริง | ทดสอบจอดนิ่งและ Joint Rotation แยกผ่านใน R04 การวิ่งและค่ารถจริงยังไม่ได้ทดสอบ |
 
-Collision แยกจาก visual โดยใช้กล่องและกระบอกแบบย่อ ส่วน bevel แสดงเป็น mesh เฉพาะ visual จึงไม่มี collision ที่ผิวเอียง รายงานนี้คงรูปทรงที่อนุมัติไว้ รวมทั้งส่วนที่ทับกัน ควรยืนยัน wheel wells และการบัง LiDAR ก่อนใช้รูปทรงนี้กับการจำลองการวิ่ง
+Collision แยกจาก visual โดยใช้กล่องและกระบอกแบบย่อ ส่วน bevel แสดงเป็น mesh เฉพาะ visual จึงไม่มี collision ที่ผิวเอียง R04 แทนเฉพาะ Collision ตัวถังท้ายเดิมด้วยกล่อง 4 ชิ้นเพื่อเว้นช่วงเพลาขับ ตาม `geometry.rear_collision_proxy` ซึ่งเป็น Provisional Simulation Collision Proxy มวลรวม 16.84 kg, CoM และ inertia จาก R02 คงเดิม ดูมิติและหลักฐานใน [GAZEBO_SIMULATION.md](GAZEBO_SIMULATION.md#amr-006-r04--collision-proxy-และ-physics-regression)
 
 ## ประเด็นค้างก่อนนำโมเดลไปจำลองการวิ่งหรือใช้กับรถจริง
 
-- Geometry V0.5 คงรูปทรงที่อนุมัติไว้ ส่วน collision proxy ต้องทบทวนจากขนาดซุ้มล้อจริงและทดสอบ Gazebo ก่อนนำไปใช้กับตัวควบคุม การตรวจมุมบัง LiDAR 118.4° เป็นผลเชิงเรขาคณิตแบบสถิต ต้องยืนยันพื้นที่สแกนและ ultrasonic FoV จากข้อมูลจริง
+- Geometry V0.5 คงรูปทรงที่อนุมัติไว้ ส่วน collision proxy ผ่านการทดสอบจอดนิ่งและการหมุนบนแท่นจำลอง ขนาดซุ้มล้อจริงและการวิ่งบนพื้นยังต้องยืนยัน การตรวจมุมบัง LiDAR 118.4° เป็นผลเชิงเรขาคณิตแบบสถิต ต้องยืนยันพื้นที่สแกนและ ultrasonic FoV จากข้อมูลจริง
 - ระยะศูนย์ล้อตามแบบ 0.445 m ต่างจากค่าประวัติ bridge 0.415 m วัด effective track และเส้นผ่านศูนย์กลางกลิ้งใต้โหลดก่อนใช้กับ odometry เก็บค่าประวัติซ้าย/ขวา 0.12747/0.12760 m และ encoder 310/301 ticks/rev ใน `hardware_calibration` โดยคง `verified: false`
 - มวล จุดศูนย์ถ่วง inertia และ caster trail ยังต้องวัดตามสภาพโหลดจริง ดูขั้นตอนใน [คู่มือวัดรถภาษาไทย](ROBOT_MEASUREMENT_GUIDE_TH.md)
 

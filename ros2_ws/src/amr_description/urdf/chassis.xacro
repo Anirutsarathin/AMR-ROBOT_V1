@@ -1,6 +1,10 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:macro name="chassis" params="spec approved">
+  <xacro:macro name="rear_collision_box" params="box">
+    <xacro:collision_box size="${box.size}" xyz="${' '.join(map(str, box.xyz))}"/>
+  </xacro:macro>
+
+  <xacro:macro name="chassis" params="spec approved rear_proxy">
     <xacro:property name="front" value="${spec.length/2}"/>
     <xacro:property name="split" value="${front-approved.cabinetLength}"/>
     <xacro:property name="rear_length" value="${split + front}"/>
@@ -14,7 +18,10 @@
       <xacro:visual_box name="front_lower_base" size="${front_size}" xyz="${front_xyz}" material="cabinet"/>
       <xacro:visual_box name="continuous_rear_body" size="${rear_size}" xyz="${rear_xyz}" material="cabinet"/>
       <xacro:collision_box size="${front_size}" xyz="${front_xyz}"/>
-      <xacro:collision_box size="${rear_size}" xyz="${rear_xyz}"/>
+      <xacro:rear_collision_box box="${rear_proxy.upper_deck}"/>
+      <xacro:rear_collision_box box="${rear_proxy.lower_rear}"/>
+      <xacro:rear_collision_box box="${rear_proxy.lower_center}"/>
+      <xacro:rear_collision_box box="${rear_proxy.lower_forward}"/>
       <xacro:box_inertia size="${[spec.length, spec.width, rear_size[2]]}" mass="${spec.mass}" xyz="${rear_xyz}"/>
     </link>
   </xacro:macro>

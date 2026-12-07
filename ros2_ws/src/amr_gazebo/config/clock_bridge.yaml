@@ -1,0 +1,6 @@
+# Publish simulation time from this world to ROS 2; never bridge ROS time back.
+- ros_topic_name: /clock
+  gz_topic_name: /world/amr_empty/clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: ignition.msgs.Clock
+  direction: GZ_TO_ROS
