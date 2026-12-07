@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="rolling_wheel" params="name xyz radius width mass parent:=base_link hub_radius:=0 hub_width:=0">
+    <joint name="${name}_joint" type="continuous">
+      <origin xyz="${' '.join(map(str, xyz))}" rpy="0 0 0"/>
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <link name="${name}_link">
+      <xacro:cylinder_body radius="${radius}" length="${width}" mass="${mass}" roll="${-pi/2}" material="wheel_orange"/>
+      <xacro:if value="${hub_radius > 0}">
+        <xacro:visual_cylinder name="hub" radius="${hub_radius}" length="${hub_width}" xyz="0 0 0"
+                               rpy="${-pi/2} 0 0" material="platform"/>
+      </xacro:if>
+    </link>
+  </xacro:macro>
+
+  <xacro:macro name="drive_wheels" params="spec">
+    <xacro:rolling_wheel name="left_wheel" xyz="${spec.left_xyz}" radius="${spec.diameter/2}"
+                         width="${spec.width}" mass="${spec.mass}" hub_radius="${spec.hub_radius}" hub_width="${spec.hub_width}"/>
+    <xacro:rolling_wheel name="right_wheel" xyz="${spec.right_xyz}" radius="${spec.diameter/2}"
+                         width="${spec.width}" mass="${spec.mass}" hub_radius="${spec.hub_radius}" hub_width="${spec.hub_width}"/>
+  </xacro:macro>
+</robot>

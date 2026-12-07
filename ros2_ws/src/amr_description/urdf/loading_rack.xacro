@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="rack_side" params="body radius y side">
+    <xacro:visual_cylinder name="longitudinal_rail_${side}" radius="${radius}" length="${body.length}"
+                           xyz="0 ${y} 0" rpy="0 ${pi/2} 0" material="metal"/>
+    <xacro:collision_box size="${[body.length, 2*radius, 2*radius]}" xyz="0 ${y} 0"/>
+  </xacro:macro>
+
+  <xacro:macro name="rack_end" params="width radius x side">
+    <xacro:property name="span" value="${width - 4*radius}"/>
+    <xacro:visual_cylinder name="cross_rail_${side}" radius="${radius}" length="${span}"
+                           xyz="${x} 0 0" rpy="${-pi/2} 0 0" material="metal"/>
+    <xacro:collision_box size="${[2*radius, span, 2*radius]}" xyz="${x} 0 0"/>
+  </xacro:macro>
+
+  <xacro:macro name="loading_rack" params="spec body top">
+    <xacro:property name="width" value="${body.width + spec.extension_left + spec.extension_right}"/>
+    <xacro:property name="radius" value="${spec.pipe_radius}"/>
+    <xacro:fixed_joint parent="base_link" child="loading_rack_link"
+                       xyz="0 ${(spec.extension_left - spec.extension_right) / 2} ${top + spec.thickness / 2}"/>
+    <link name="loading_rack_link">
+      <xacro:rack_side body="${body}" radius="${radius}" y="${width/2 - radius}" side="left"/>
+      <xacro:rack_side body="${body}" radius="${radius}" y="${-width/2 + radius}" side="right"/>
+      <xacro:rack_end width="${width}" radius="${radius}" x="${body.length/2 - radius}" side="front"/>
+      <xacro:rack_end width="${width}" radius="${radius}" x="${-body.length/2 + radius}" side="rear"/>
+      <xacro:box_inertia size="${[body.length, width, spec.thickness]}" mass="${spec.mass}" xyz="0 0 0"/>
+    </link>
+  </xacro:macro>
+</robot>

@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="box_inertia" params="size mass xyz">
+    <inertial>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <mass value="${mass}"/>
+      <inertia ixx="${mass * (size[1]**2 + size[2]**2) / 12}" ixy="0" ixz="0"
+               iyy="${mass * (size[0]**2 + size[2]**2) / 12}" iyz="0"
+               izz="${mass * (size[0]**2 + size[1]**2) / 12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- The origin rotation applies the same cylinder alignment to all three elements. -->
+  <xacro:macro name="cylinder_body" params="radius length mass roll material emit_visual:=true">
+    <xacro:if value="${emit_visual}">
+      <visual>
+        <origin xyz="0 0 0" rpy="${roll} 0 0"/>
+        <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+        <material name="${material}"/>
+      </visual>
+    </xacro:if>
+    <collision>
+      <origin xyz="0 0 0" rpy="${roll} 0 0"/>
+      <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 0" rpy="${roll} 0 0"/>
+      <mass value="${mass}"/>
+      <xacro:property name="radial" value="${mass * (3 * radius**2 + length**2) / 12}"/>
+      <inertia ixx="${radial}" ixy="0" ixz="0" iyy="${radial}" iyz="0" izz="${mass * radius**2 / 2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="box_body" params="size mass material xyz:='0 0 0'">
+    <xacro:property name="dimensions" value="${' '.join(map(str, size))}"/>
+    <visual>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <geometry><box size="${dimensions}"/></geometry>
+      <material name="${material}"/>
+    </visual>
+    <collision>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <geometry><box size="${dimensions}"/></geometry>
+    </collision>
+    <xacro:box_inertia size="${size}" mass="${mass}" xyz="${xyz}"/>
+  </xacro:macro>
+
+  <xacro:macro name="fixed_joint" params="parent child xyz rpy:='0 0 0'">
+    <joint name="${child}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${child}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+  </xacro:macro>
+</robot>

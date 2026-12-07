@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="amr_v2">
+  <xacro:arg name="params_file" default="../config/robot_parameters.yaml"/>
+  <xacro:arg name="enable_loading_rack" default="false"/>
+  <xacro:arg name="transparent" default="false"/>
+
+  <xacro:property name="params_file" value="$(arg params_file)"/>
+  <xacro:property name="config" value="${xacro.load_yaml(params_file)}"/>
+  <xacro:property name="geometry" value="${config.geometry}"/>
+  <xacro:property name="body" value="${geometry.chassis}"/>
+  <xacro:property name="transparent" value="$(arg transparent)"/>
+  <xacro:property name="alpha" value="${0.22 if str(transparent).lower() == 'true' else 1.0}"/>
+
+  <material name="cabinet"><color rgba="${170/255.0} ${170/255.0} ${170/255.0} ${alpha}"/></material>
+  <material name="metal"><color rgba="${105/255.0} ${116/255.0} ${125/255.0} 1"/></material>
+  <material name="platform"><color rgba="${37/255.0} ${43/255.0} ${48/255.0} 1"/></material>
+  <material name="wheel_orange"><color rgba="${237/255.0} ${120/255.0} ${50/255.0} 1"/></material>
+  <material name="hmi_glass"><color rgba="${100/255.0} ${140/255.0} ${160/255.0} 1"/></material>
+  <material name="emergency_red"><color rgba="${200/255.0} ${44/255.0} ${50/255.0} 1"/></material>
+  <material name="lidar"><color rgba="${22/255.0} ${25/255.0} ${28/255.0} 1"/></material>
+  <material name="imu"><color rgba="${22/255.0} ${160/255.0} ${133/255.0} 1"/></material>
+  <material name="ultrasonic"><color rgba="${38/255.0} ${50/255.0} ${56/255.0} 1"/></material>
+
+  <xacro:include filename="inertial_macros.xacro"/>
+  <xacro:include filename="visual_macros.xacro"/>
+  <xacro:include filename="chassis.xacro"/>
+  <xacro:include filename="control_cabinet.xacro"/>
+  <xacro:include filename="drive_wheels.xacro"/>
+  <xacro:include filename="rear_casters.xacro"/>
+  <xacro:include filename="lift_platform.xacro"/>
+  <xacro:include filename="loading_rack.xacro"/>
+  <xacro:include filename="sensors.xacro"/>
+
+  <xacro:property name="approved" value="${geometry.approved_body}"/>
+  <xacro:chassis spec="${body}" approved="${approved}"/>
+  <xacro:control_cabinet body="${body}" approved="${approved}"/>
+  <xacro:lift_platform body="${body}" approved="${approved}"/>
+  <xacro:drive_wheels spec="${config.simulation.drive_wheels}"/>
+  <xacro:rear_casters spec="${geometry.rear_casters}"/>
+  <xacro:sensors spec="${geometry.sensors}"/>
+  <xacro:if value="$(arg enable_loading_rack)">
+    <xacro:loading_rack spec="${geometry.loading_rack}" body="${body}" top="${approved.cabinetHeight}"/>
+  </xacro:if>
+</robot>

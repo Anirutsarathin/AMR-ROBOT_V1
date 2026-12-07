@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- A thin visual surface whose upper face follows the HTML panel equation. -->
+  <xacro:macro name="panel_patch" params="name xa xb ya yb front bevel top slope offset material layer:=0">
+    <xacro:property name="x" value="${(xa+xb)/2}"/>
+    <xacro:property name="length" value="${(xb-xa)*sqrt(1+(slope/bevel)**2)}"/>
+    <xacro:property name="pitch" value="${atan2(slope, bevel)}"/>
+    <xacro:property name="z" value="${top - (x-(front-bevel))*slope/bevel + offset}"/>
+    <visual name="${name}">
+      <origin xyz="${x} ${(ya+yb)/2} ${z+layer}" rpy="0 ${pitch} 0"/>
+      <geometry><box size="${length} ${yb-ya} 0.0002"/></geometry>
+      <material name="${material}"/>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="control_cabinet" params="body approved">
+    <xacro:property name="front" value="${body.length/2}"/>
+    <xacro:property name="split" value="${front-approved.cabinetLength}"/>
+    <xacro:property name="top" value="${approved.cabinetHeight}"/>
+    <xacro:property name="bevel" value="${min(approved.max_bevel, approved.cabinetLength*approved.bevel_fraction)}"/>
+    <xacro:property name="shoulder" value="${top-approved.slope}"/>
+    <xacro:property name="lower_size" value="${[approved.cabinetLength, body.width, shoulder-approved.cabinet_bottom]}"/>
+    <xacro:property name="lower_xyz" value="${(front+split)/2} 0 ${(shoulder+approved.cabinet_bottom)/2}"/>
+    <xacro:property name="upper_size" value="${[approved.cabinetLength-bevel, body.width, approved.slope]}"/>
+    <xacro:property name="upper_xyz" value="${(front-bevel+split)/2} 0 ${(top+shoulder)/2}"/>
+    <xacro:fixed_joint parent="base_link" child="control_cabinet_link" xyz="0 0 0"/>
+    <link name="control_cabinet_link">
+      <xacro:visual_box name="cabinet_lower" size="${lower_size}" xyz="${lower_xyz}" material="cabinet"/>
+      <xacro:visual_box name="cabinet_upper_rear" size="${upper_size}" xyz="${upper_xyz}" material="cabinet"/>
+      <visual name="cabinet_bevel">
+        <origin xyz="${front-bevel} 0 ${shoulder}" rpy="0 0 0"/>
+        <geometry><mesh filename="package://amr_description/meshes/bevel.obj"
+                        scale="${bevel} ${body.width} ${approved.slope}"/></geometry>
+        <material name="cabinet"/>
+      </visual>
+      <xacro:panel_patch name="hmi_border" xa="${front-bevel*.9}" xb="${front-bevel*.1}" ya="-0.115" yb="0.115"
+                         front="${front}" bevel="${bevel}" top="${top}" slope="${approved.slope}" offset="${approved.panel_offset_z}" material="platform"/>
+      <xacro:panel_patch name="hmi_glass" xa="${front-bevel*.8}" xb="${front-bevel*.2}" ya="-0.095" yb="0.095"
+                         front="${front}" bevel="${bevel}" top="${top}" slope="${approved.slope}" offset="${approved.panel_offset_z}" layer="0.0003" material="hmi_glass"/>
+      <xacro:panel_patch name="emergency_stop" xa="${front-bevel*.7}" xb="${front-bevel*.3}" ya="-0.210" yb="-0.170"
+                         front="${front}" bevel="${bevel}" top="${top}" slope="${approved.slope}" offset="${approved.panel_offset_z}" material="emergency_red"/>
+      <xacro:panel_patch name="selector" xa="${front-bevel*.7}" xb="${front-bevel*.3}" ya="0.170" yb="0.200"
+                         front="${front}" bevel="${bevel}" top="${top}" slope="${approved.slope}" offset="${approved.panel_offset_z}" material="platform"/>
+      <xacro:collision_box size="${lower_size}" xyz="${lower_xyz}"/>
+      <xacro:collision_box size="${upper_size}" xyz="${upper_xyz}"/>
+      <xacro:box_inertia size="${[approved.cabinetLength, body.width, top-approved.cabinet_bottom]}"
+                         mass="${approved.cabinet_mass}" xyz="${(split+front)/2} 0 ${(top+approved.cabinet_bottom)/2}"/>
+    </link>
+  </xacro:macro>
+</robot>

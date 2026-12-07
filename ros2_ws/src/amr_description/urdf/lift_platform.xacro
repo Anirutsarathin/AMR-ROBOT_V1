@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="lift_platform" params="body approved">
+    <xacro:property name="size" value="${[body.length-approved.cabinetLength-approved.lift_plate_inset, approved.lift_plate_width, approved.lift_plate_thickness]}"/>
+    <xacro:fixed_joint parent="base_link" child="lift_platform_link"
+                       xyz="${-approved.cabinetLength/2} 0 ${approved.liftHeight+approved.lift_plate_thickness/2}"/>
+    <link name="lift_platform_link">
+      <xacro:box_body size="${size}" mass="${approved.lift_mass}" material="platform"/>
+    </link>
+  </xacro:macro>
+</robot>

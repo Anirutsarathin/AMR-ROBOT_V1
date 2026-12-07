@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="rear_caster" params="name spec xyz">
+    <joint name="${name}_swivel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${' '.join(map(str, xyz))}" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+    </joint>
+    <link name="${name}_link">
+      <xacro:visual_box name="caster_bracket" size="${spec.bracket_size}" xyz="0 0 ${spec.bracket_z}" material="metal"/>
+      <xacro:box_inertia size="${spec.bracket_size}" mass="${spec.fork_mass}" xyz="0 0 ${spec.bracket_z}"/>
+    </link>
+    <xacro:rolling_wheel name="${name}_wheel" parent="${name}_link" xyz="${[0,0,0]}"
+                         radius="${spec.radius}" width="${spec.width}" mass="${spec.mass}"/>
+  </xacro:macro>
+
+  <xacro:macro name="rear_casters" params="spec">
+    <xacro:rear_caster name="rear_caster_left" spec="${spec}" xyz="${spec.left_xyz}"/>
+    <xacro:rear_caster name="rear_caster_right" spec="${spec}" xyz="${spec.right_xyz}"/>
+  </xacro:macro>
+</robot>

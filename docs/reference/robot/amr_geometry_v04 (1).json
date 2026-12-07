@@ -1,0 +1,104 @@
+{
+  "version": "0.4",
+  "units": "m",
+  "reference": "base_link",
+  "body": {
+    "cabinetLength": 0.3,
+    "cabinetHeight": 0.7,
+    "baseHeight": 0.08,
+    "liftHeight": 0.29,
+    "slope": 0.05
+  },
+  "components": {
+    "IMU": {
+      "xyz": [
+        0.2275,
+        0.105,
+        0.207
+      ],
+      "rpy": [
+        0,
+        0,
+        0
+      ]
+    },
+    "LiDAR": {
+      "xyz": [
+        0.28,
+        0,
+        0.18
+      ],
+      "rpy": [
+        3.14159,
+        0,
+        0.06
+      ]
+    },
+    "US-L": {
+      "xyz": [
+        -0.24,
+        0.26,
+        0.22
+      ],
+      "rpy": [
+        0,
+        0,
+        1.5707963267948966
+      ]
+    },
+    "US-R": {
+      "xyz": [
+        -0.24,
+        -0.26,
+        0.22
+      ],
+      "rpy": [
+        0,
+        0,
+        -1.5707963267948966
+      ]
+    },
+    "US-Rear": {
+      "xyz": [
+        -0.425,
+        0,
+        0.198
+      ],
+      "rpy": [
+        0,
+        0,
+        3.141592653589793
+      ]
+    },
+    "Drive-L": {
+      "xyz": [
+        0,
+        0.2225,
+        0.065
+      ]
+    },
+    "Drive-R": {
+      "xyz": [
+        0,
+        -0.2225,
+        0.065
+      ]
+    },
+    "Caster-L": {
+      "xyz": [
+        -0.34,
+        0.2,
+        0.032
+      ]
+    },
+    "Caster-R": {
+      "xyz": [
+        -0.34,
+        -0.2,
+        0.032
+      ]
+    }
+  },
+  "wheel_separation_y": 0.445,
+  "status": "provisional_visual_geometry_not_hardware_calibration"
+}

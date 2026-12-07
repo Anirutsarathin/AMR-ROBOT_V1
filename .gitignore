@@ -30,3 +30,6 @@ rosbag2_*/
 *.db3-shm
 *.db3-wal
 *.mcap
+
+# Original local backup archive
+/legacy/backup31052569.zip

@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="sensor_joint" params="name pose">
+    <xacro:fixed_joint parent="base_link" child="${name}" xyz="${' '.join(map(str, pose.xyz))}"
+                       rpy="${' '.join(map(str, pose.rpy))}"/>
+  </xacro:macro>
+
+  <xacro:macro name="ultrasonic" params="name pose spec mount_xyz">
+    <xacro:sensor_joint name="${name}" pose="${pose}"/>
+    <link name="${name}">
+      <!-- HTML cylinders are centered on the reference pose; detection is local +X. -->
+      <xacro:visual_cylinder name="transducer" radius="${spec.radius}" length="${spec.length}"
+                             xyz="0 0 0" rpy="0 ${pi/2} 0" material="ultrasonic"/>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="${spec.radius}" length="${spec.length}"/></geometry>
+      </collision>
+      <xacro:box_inertia size="${[spec.length,2*spec.radius,2*spec.radius]}" mass="${spec.mass}" xyz="0 0 0"/>
+    </link>
+    <xacro:fixed_joint parent="${name}" child="${name}_mount" xyz="${' '.join(map(str, mount_xyz))}"/>
+    <link name="${name}_mount"/>
+  </xacro:macro>
+
+  <xacro:macro name="sensors" params="spec">
+    <xacro:sensor_joint name="laser_frame" pose="${spec.lidar}"/>
+    <link name="laser_frame">
+      <xacro:cylinder_body radius="${spec.lidar.radius}" length="${spec.lidar.height}" mass="${spec.lidar.mass}"
+                           roll="0" material="lidar"/>
+    </link>
+    <xacro:sensor_joint name="imu_link" pose="${spec.imu}"/>
+    <link name="imu_link">
+      <xacro:box_body size="${spec.imu.size}" mass="${spec.imu.mass}" material="imu"/>
+    </link>
+    <xacro:ultrasonic name="ultrasonic_left_link" pose="${spec.ultrasonic.left}" spec="${spec.ultrasonic}"
+                      mount_xyz="${spec.ultrasonic.side_mount_xyz}"/>
+    <xacro:ultrasonic name="ultrasonic_right_link" pose="${spec.ultrasonic.right}" spec="${spec.ultrasonic}"
+                      mount_xyz="${spec.ultrasonic.side_mount_xyz}"/>
+    <xacro:ultrasonic name="ultrasonic_back_link" pose="${spec.ultrasonic.back}" spec="${spec.ultrasonic}"
+                      mount_xyz="${spec.ultrasonic.rear_mount_xyz}"/>
+  </xacro:macro>
+</robot>
