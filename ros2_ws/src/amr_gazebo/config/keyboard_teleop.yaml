@@ -1,0 +1,5 @@
+teleop_twist_keyboard:
+  ros__parameters:
+    speed: 0.15  # m/s ความเร็วเริ่มต้นตามแกน X ของ base_link
+    turn: 0.30  # rad/s ความเร็วเชิงมุมเริ่มต้นรอบแกน Z ของ base_link
+    stamped: false  # ไม่มีหน่วย ใช้ Twist ให้ตรงกับอินพุต /cmd_vel ของตัวกรอง AMR-007
