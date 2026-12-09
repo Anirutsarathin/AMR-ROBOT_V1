@@ -5,5 +5,5 @@ find_package(ament_cmake REQUIRED)
 
 install(DIRECTORY config launch worlds DESTINATION share/${PROJECT_NAME})
 install(FILES README.md DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/sim_cmd_guard DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/sim_cmd_guard scripts/wheel_odometry DESTINATION lib/${PROJECT_NAME})
 ament_package()

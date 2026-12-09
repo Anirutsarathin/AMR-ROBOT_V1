@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Estimate planar odometry from stamped drive wheel positions."""
+
+import math
+
+from geometry_msgs.msg import TransformStamped
+from nav_msgs.msg import Odometry
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import JointState
+from tf2_ros import TransformBroadcaster
+
+
+class WheelOdometry(Node):
+
+    def __init__(self):
+        super().__init__('amr_wheel_odometry')
+        self.left_radius = self.positive_parameter('left_radius', 0.0)
+        self.right_radius = self.positive_parameter('right_radius', 0.0)
+        self.separation = self.positive_parameter('wheel_separation', 0.0)
+        self.period_ns = round(1e9 / self.positive_parameter('publish_rate', 40.0))
+        if self.period_ns < 1:
+            raise ValueError('publish_rate exceeds timestamp resolution')
+        self.wrapped = self.declare_parameter('wrapped_angles', False).value
+        self.pose_covariance = self.covariance('pose_variance')
+        self.twist_covariance = self.covariance('twist_variance')
+        self.publisher = self.create_publisher(Odometry, '/odom', 10)
+        self.tf = (TransformBroadcaster(self)
+                   if self.declare_parameter('publish_tf', True).value else None)
+        self.create_subscription(JointState, '/joint_states', self.receive, qos_profile_sensor_data)
+        self.last_stamp = None
+
+    def positive_parameter(self, name, default):
+        value = self.declare_parameter(name, default).value
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f'{name} must be finite and positive')
+        return value
+
+    def covariance(self, name):
+        values = self.declare_parameter(name, [0.0] * 6).value
+        if len(values) != 6 or not all(math.isfinite(v) and v > 0 for v in values):
+            raise ValueError(f'{name} must contain six finite positive variances')
+        matrix = [0.0] * 36
+        matrix[::7] = values
+        return matrix
+
+    def receive(self, message):
+        stamp = message.header.stamp
+        if stamp.sec < 0 or not 0 <= stamp.nanosec < 1_000_000_000:
+            return
+        stamp_ns = stamp.sec * 1_000_000_000 + stamp.nanosec
+        if stamp_ns == 0 or stamp_ns == self.last_stamp:
+            return
+        try:
+            angles = tuple(message.position[message.name.index(joint)]
+                           for joint in ('left_wheel_joint', 'right_wheel_joint'))
+        except (ValueError, IndexError):
+            return
+        if not all(map(math.isfinite, angles)):
+            return
+
+        # The bridge delivers one ordered joint stream. A lower stamp marks
+        # a new simulation epoch. The first joint sample establishes its zero.
+        if self.last_stamp is None or stamp_ns < self.last_stamp:
+            if self.last_stamp is not None:
+                self.get_logger().info('Joint clock rewound, resetting wheel odometry')
+            self.x = self.y = self.yaw = 0.0
+            self.distance_since_publish = self.turn_since_publish = 0.0
+            self.last_stamp = self.last_publish = stamp_ns
+            self.last_angles = angles
+            self.publish(stamp, 0.0, 0.0)
+            return
+
+        left, right = (current - previous for current, previous in zip(angles, self.last_angles))
+        if not (math.isfinite(left) and math.isfinite(right)):
+            return
+        if self.wrapped:
+            left, right = math.remainder(left, math.tau), math.remainder(right, math.tau)
+        left *= self.left_radius
+        right *= self.right_radius
+        distance = (left + right) / 2.0
+        turn = (right - left) / self.separation
+        if not (math.isfinite(distance) and math.isfinite(turn)):
+            return
+
+        # Integrate the exact circular arc, using its straight-line limit.
+        half = turn / 2.0
+        chord = distance * (math.sin(half) / half if half else 1.0)
+        x = self.x + chord * math.cos(self.yaw + half)
+        y = self.y + chord * math.sin(self.yaw + half)
+        distance_sum = self.distance_since_publish + distance
+        turn_sum = self.turn_since_publish + turn
+        if not all(map(math.isfinite, (x, y, distance_sum, turn_sum))):
+            return
+        self.x, self.y = x, y
+        self.yaw = math.remainder(self.yaw + turn, math.tau)
+        self.last_stamp, self.last_angles = stamp_ns, angles
+        self.distance_since_publish, self.turn_since_publish = distance_sum, turn_sum
+        interval = stamp_ns - self.last_publish
+        if interval >= self.period_ns:
+            dt = interval / 1e9
+            self.publish(stamp, self.distance_since_publish / dt, self.turn_since_publish / dt)
+            self.last_publish = stamp_ns
+            self.distance_since_publish = self.turn_since_publish = 0.0
+
+    def publish(self, stamp, speed, turn_rate):
+        if not all(map(math.isfinite, (self.x, self.y, self.yaw, speed, turn_rate))):
+            return
+        odom = Odometry()
+        odom.header.stamp = stamp
+        odom.header.frame_id = 'odom'
+        odom.child_frame_id = 'base_footprint'
+        pose = odom.pose.pose
+        pose.position.x, pose.position.y = self.x, self.y
+        pose.orientation.z = math.sin(self.yaw / 2)
+        pose.orientation.w = math.cos(self.yaw / 2)
+        odom.pose.covariance = self.pose_covariance
+        odom.twist.twist.linear.x = speed
+        odom.twist.twist.angular.z = turn_rate
+        odom.twist.covariance = self.twist_covariance
+        self.publisher.publish(odom)
+
+        if self.tf is not None:
+            transform = TransformStamped()
+            transform.header = odom.header
+            transform.child_frame_id = odom.child_frame_id
+            transform.transform.translation.x = pose.position.x
+            transform.transform.translation.y = pose.position.y
+            transform.transform.rotation = pose.orientation
+            self.tf.sendTransform(transform)
+
+
+def main():
+    rclpy.init()
+    node = None
+    try:
+        node = WheelOdometry()
+        rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        if node is not None:
+            node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

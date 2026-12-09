@@ -12,17 +12,14 @@ from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 import xacro
 import yaml
 
 
-def with_diff_drive(urdf, params_file):
+def with_diff_drive(urdf, radius, separation):
     """Attach Gazebo-only systems after validating the drive joint geometry."""
     robot = ET.fromstring(urdf)
-    with open(params_file, encoding='utf-8') as params:
-        wheels = yaml.safe_load(params)['simulation']['drive_wheels']
-    radius = wheels['diameter'] / 2.0
-    separation = wheels['separation']
     if not all(math.isfinite(n) and n > 0 for n in (radius, separation)):
         raise ValueError('Simulation wheel radius and separation must be finite and positive')
 
@@ -57,7 +54,7 @@ def with_diff_drive(urdf, params_file):
     }.items():
         ET.SubElement(drive, label).text = value
 
-    # Publish joint measurements only. DiffDrive's Gazebo odometry and TF are unbridged.
+    # Integrate joint measurements on the ROS side. Native odometry and TF stay in Gazebo.
     state = ET.SubElement(gazebo, 'plugin', {
         'filename': 'ignition-gazebo-joint-state-publisher-system',
         'name': 'ignition::gazebo::systems::JointStatePublisher',
@@ -81,7 +78,11 @@ def simulation_nodes(context, share, description):
     # Resolve only the resource URI so Gazebo can load the same bevel mesh.
     simulator_urdf = urdf.replace('package://amr_description/', description.as_uri() + '/')
     if drive:
-        simulator_urdf = with_diff_drive(simulator_urdf, params_file)
+        with open(params_file, encoding='utf-8') as params:
+            wheels = yaml.safe_load(params)['simulation']['drive_wheels']
+        radius = wheels['diameter'] / 2.0
+        separation = wheels['separation']
+        simulator_urdf = with_diff_drive(simulator_urdf, radius, separation)
     server = ExecuteProcess(
         cmd=['ign', 'gazebo', '-r', '-s', '-v', '3', world_file], output='screen',
     )
@@ -138,6 +139,23 @@ def simulation_nodes(context, share, description):
                 parameters=[LaunchConfiguration('drive_config')],
                 output='screen',
             ),
+            Node(
+                package='amr_gazebo',
+                executable='wheel_odometry',
+                condition=IfCondition(LaunchConfiguration('wheel_odometry')),
+                parameters=[
+                    LaunchConfiguration('odometry_config'),
+                    {
+                        'left_radius': radius,
+                        'right_radius': radius,
+                        'wheel_separation': separation,
+                        'use_sim_time': True,
+                        'publish_tf': ParameterValue(
+                            LaunchConfiguration('publish_odom_tf'), value_type=bool),
+                    },
+                ],
+                output='screen',
+            ),
         ])
     return actions
 
@@ -156,6 +174,12 @@ def generate_launch_description():
             description='Absolute path to the approved robot YAML.',
         ),
         DeclareLaunchArgument('drive', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('wheel_odometry', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('publish_odom_tf', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument(
+            'odometry_config', default_value=str(share / 'config/wheel_odometry.yaml'),
+            description='Wheel odometry rate, angle representation, and covariance ROS parameters.',
+        ),
         DeclareLaunchArgument(
             'drive_config', default_value=str(share / 'config/drive_sim.yaml'),
             description='ROS parameter file for the simulation command guard.',

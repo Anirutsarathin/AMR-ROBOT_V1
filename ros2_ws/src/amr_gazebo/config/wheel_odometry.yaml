@@ -1,0 +1,9 @@
+amr_wheel_odometry:
+  ros__parameters:
+    publish_rate: 40.0  # Hz เป้าหมายตามเวลาจำลอง จาก timestamp ของ joint states
+    wrapped_angles: false  # ไม่มีหน่วย ใช้ false สำหรับมุมล้อสะสมของ Gazebo
+    # ความแปรปรวนแนวทแยง [x, y, z, roll, pitch, yaw] หน่วย m² และ rad²
+    pose_variance: [0.0025, 0.0025, 1000.0, 1000.0, 1000.0, 0.01]
+    # ความแปรปรวนแนวทแยงของ twist หน่วย (m/s)² และ (rad/s)²
+    twist_variance: [0.0025, 1000.0, 1000.0, 1000.0, 1000.0, 0.01]
+    # ค่า provisional สำหรับ simulation ค่าสูงใช้กับแกนที่ wheel odometry วัดไม่ได้
