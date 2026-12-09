@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>amr_localization</name>
+  <version>0.0.1</version>
+  <description>Planar wheel and IMU sensor fusion for AMR V2.</description>
+  <maintainer email="maintainers@example.invalid">AMR V2 maintainers</maintainer>
+  <license>TODO</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>robot_localization</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rosgraph_msgs</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -1,0 +1,13 @@
+lidar:
+  range_min: 0.12  # m ขีดต่ำตาม datasheet
+  range_max: 10.0  # m ขีดสูงในอาคารตามเงื่อนไข datasheet
+  rate: 7.0  # Hz อยู่ในช่วง 6–12 Hz
+  samples: 721  # หนึ่งรอบรวมปลายทั้งสอง จึงห่าง 0.50°
+  noise_stddev: 0.005  # m สมมติฐาน Gaussian สำหรับ simulation
+imu:
+  rate: 50.0  # Hz ความถี่เริ่มต้นของระบบจำลอง
+  random_seed: 205  # ใช้ซ้ำสำหรับ noise ของ IMU adapter
+  gyro_stddev: 0.004  # rad/s สมมติฐาน simulation ต่อแกน
+  accel_stddev: 0.03  # m/s² สมมติฐาน simulation ต่อแกน
+  gyro_bias: [0.0, 0.0, 0.0]  # rad/s ค่าคงที่ตามแกน IMU
+  accel_bias: [0.0, 0.0, 0.0]  # m/s² ค่าคงที่ตามแกน IMU

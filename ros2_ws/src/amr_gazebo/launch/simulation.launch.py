@@ -6,10 +6,11 @@ import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction
 from launch.actions import RegisterEventHandler, Shutdown
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -63,11 +64,51 @@ def with_diff_drive(urdf, radius, separation):
     return ET.tostring(robot, encoding='unicode')
 
 
+def with_sensors(urdf, config, enable_lidar):
+    """Add sensors at the approved URDF frames, including fixed-joint lumping."""
+    robot = ET.fromstring(urdf)
+    lidar = config['lidar']
+    imu = config['imu']
+    if (not isinstance(lidar['samples'], int) or lidar['samples'] < 3
+            or not 0 < lidar['range_min'] < lidar['range_max']
+            or not all(math.isfinite(lidar[k]) for k in ('range_min', 'range_max', 'rate', 'noise_stddev'))
+            or not lidar['rate'] > 0 or lidar['noise_stddev'] < 0
+            or not math.isfinite(imu['rate']) or imu['rate'] <= 0):
+        raise ValueError('Invalid simulated sensor configuration')
+    if enable_lidar:
+        lidar_ref = ET.SubElement(robot, 'gazebo', reference='laser_frame')
+        sensor = ET.SubElement(lidar_ref, 'sensor', name='amr_lidar', type='gpu_lidar')
+        ET.SubElement(sensor, 'topic').text = '/model/amr_v2/lidar'
+        ET.SubElement(sensor, 'update_rate').text = str(lidar['rate'])
+        scan = ET.SubElement(sensor, 'lidar')
+        horizontal = ET.SubElement(ET.SubElement(scan, 'scan'), 'horizontal')
+        for tag, value in (('samples', lidar['samples']), ('resolution', 1),
+                           ('min_angle', -math.pi), ('max_angle', math.pi)):
+            ET.SubElement(horizontal, tag).text = str(value)
+        bounds = ET.SubElement(scan, 'range')
+        ET.SubElement(bounds, 'min').text = str(lidar['range_min'])
+        ET.SubElement(bounds, 'max').text = str(lidar['range_max'])
+        noise = ET.SubElement(scan, 'noise')
+        ET.SubElement(noise, 'type').text = 'gaussian'
+        ET.SubElement(noise, 'stddev').text = str(lidar['noise_stddev'])
+
+    imu_ref = ET.SubElement(robot, 'gazebo', reference='imu_link')
+    sensor = ET.SubElement(imu_ref, 'sensor', name='amr_imu', type='imu')
+    ET.SubElement(sensor, 'topic').text = '/model/amr_v2/imu'
+    ET.SubElement(sensor, 'update_rate').text = str(imu['rate'])
+    return ET.tostring(robot, encoding='unicode')
+
+
 def simulation_nodes(context, share, description):
     """Expand the installed description and start the simulator."""
     world_file = LaunchConfiguration('world').perform(context)
     params_file = LaunchConfiguration('params_file').perform(context)
     drive = LaunchConfiguration('drive').perform(context) == 'true'
+    use_sensors = LaunchConfiguration('sensors').perform(context) == 'true'
+    enable_lidar = use_sensors and LaunchConfiguration('lidar').perform(context) == 'true'
+    ekf = LaunchConfiguration('ekf').perform(context) == 'true'
+    if ekf and not (use_sensors and drive and LaunchConfiguration('wheel_odometry').perform(context) == 'true'):
+        raise ValueError('EKF simulation requires sensors, drive, and wheel_odometry')
     urdf = xacro.process_file(
         str(description / 'urdf/amr.urdf.xacro'),
         mappings={
@@ -83,10 +124,18 @@ def simulation_nodes(context, share, description):
         radius = wheels['diameter'] / 2.0
         separation = wheels['separation']
         simulator_urdf = with_diff_drive(simulator_urdf, radius, separation)
-    server = ExecuteProcess(
-        cmd=['ign', 'gazebo', '-r', '-s', '-v', '3', world_file], output='screen',
-    )
+    if use_sensors:
+        with open(LaunchConfiguration('sensor_config').perform(context), encoding='utf-8') as params:
+            sensor_config = yaml.safe_load(params)
+        simulator_urdf = with_sensors(simulator_urdf, sensor_config, enable_lidar)
     software = LaunchConfiguration('software_rendering').perform(context) == 'true'
+    use_egl = LaunchConfiguration('headless_rendering').perform(context) == 'true'
+    headless = ['--headless-rendering'] if enable_lidar and use_egl else []
+    server = ExecuteProcess(
+        cmd=['ign', 'gazebo', '-r', '-s', '-v', '3', *headless, world_file],
+        additional_env={'LIBGL_ALWAYS_SOFTWARE': '1'} if enable_lidar and software else {},
+        output='screen',
+    )
     gui = ExecuteProcess(
         cmd=['ign', 'gazebo', '-g', '-v', '3'],
         additional_env={'LIBGL_ALWAYS_SOFTWARE': '1'} if software else {},
@@ -150,13 +199,50 @@ def simulation_nodes(context, share, description):
                         'right_radius': radius,
                         'wheel_separation': separation,
                         'use_sim_time': True,
-                        'publish_tf': ParameterValue(
+                        'publish_tf': False if ekf else ParameterValue(
                             LaunchConfiguration('publish_odom_tf'), value_type=bool),
                     },
                 ],
                 output='screen',
             ),
         ])
+    if use_sensors:
+        actions.extend([
+            Node(
+                package='ros_gz_bridge', executable='parameter_bridge', name='amr_sensor_bridge',
+                parameters=[{'config_file': str(share / 'config/sensor_bridge.yaml')}],
+                output='screen',
+            ),
+            Node(
+                package='amr_gazebo', executable='sim_sensors',
+                parameters=[{k: v for k, v in sensor_config['imu'].items() if k != 'rate'},
+                            {'use_sim_time': True, 'lidar_rate': float(sensor_config['lidar']['rate'])}],
+                output='screen',
+            ),
+            Node(
+                package='amr_gazebo', executable='front_scan_filter',
+                parameters=[{'use_sim_time': True}],
+                output='screen',
+            ),
+        ])
+    if ekf:
+        localization = Path(get_package_share_directory('amr_localization'))
+        ekf_config = LaunchConfiguration('ekf_config').perform(context)
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(localization / 'launch/ekf.launch.py')),
+            launch_arguments={
+                'use_sim_time': 'true',
+                'ekf_config': ekf_config or str(localization / 'config/ekf.yaml'),
+            }.items(),
+        ))
+    actions.append(Node(
+        package='rviz2', executable='rviz2', name='amr_sim_rviz',
+        arguments=['-d', str(share / 'rviz/sensors.rviz')],
+        parameters=[{'use_sim_time': True}],
+        condition=IfCondition(LaunchConfiguration('rviz')),
+        additional_env={'LIBGL_ALWAYS_SOFTWARE': '1'} if software else {},
+        output='screen',
+    ))
     return actions
 
 
@@ -174,6 +260,14 @@ def generate_launch_description():
             description='Absolute path to the approved robot YAML.',
         ),
         DeclareLaunchArgument('drive', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('sensors', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('lidar', default_value='true', choices=['true', 'false'],
+                              description='Disable rendering for IMU/EKF-only diagnostics.'),
+        DeclareLaunchArgument('ekf', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('rviz', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('sensor_config', default_value=str(share / 'config/sensors.yaml')),
+        DeclareLaunchArgument('ekf_config', default_value='',
+                              description='EKF YAML override when ekf is enabled.'),
         DeclareLaunchArgument('wheel_odometry', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('publish_odom_tf', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument(
@@ -185,6 +279,8 @@ def generate_launch_description():
             description='ROS parameter file for the simulation command guard.',
         ),
         DeclareLaunchArgument('gui', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('headless_rendering', default_value='false', choices=['true', 'false'],
+                              description='Use EGL for LiDAR rather than the desktop X display.'),
         DeclareLaunchArgument('software_rendering', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('enable_loading_rack', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('spawn_z', default_value='0.010', description='Initial height in m.'),
