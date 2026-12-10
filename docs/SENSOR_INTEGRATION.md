@@ -2,6 +2,8 @@
 
 Baseline คือ `v0.0.6` (`d3e71f3`) ใช้ ROS 2 Humble, Gazebo Fortress 6.18.0 และ Geometry V0.5 ผลเดิม AMR-009 **PASS 9/12** คงเดิม
 
+ผลด้านล่างอ้างอิงพฤติกรรมตอนทดสอบ AMR-010 ตั้งแต่ AMR-011 รุ่น `v0.0.8` ใช้ `navigation_scan_frame` สำหรับ `/scan_filtered` และคง `laser_frame` สำหรับ `/scan` การทดสอบใน Gazebo ครอบคลุมสี่ทิศและเฟรม TF ใหม่ ส่วนลำดับข้อมูลและเวลาใน driver YDLIDAR จริงยังรอการทดสอบ [การแก้ convention และผล regression](LASER_SCAN_CORRECTION.md)
+
 ผู้ใช้ตรวจรับด้วยตนเอง **PASS 8/8** สถานะ AMR-010 คือ **Accepted with Known Limitations** ใน `v0.0.7` ผลอัตโนมัติ **PASS 17/18** โดย **TC12 ยัง FAIL** ตามเกณฑ์ความคลาดระยะ 2% ผลสูงสุดคือ wheel-only 2.54% และ EKF 2.60% ส่วนความคลาด yaw ของ EKF สูงสุด 0.14%
 
 ## การเชื่อมต่อและพิกัด

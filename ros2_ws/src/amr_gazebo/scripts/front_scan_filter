@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crop the front sector of a LaserScan using the robot's static TF."""
+"""Publish the front sector in an upright frame at the physical LiDAR origin."""
 
 from copy import deepcopy
 import math
@@ -8,8 +8,42 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
+from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import LaserScan
-from tf2_ros import Buffer, TransformException, TransformListener
+from tf2_ros import Buffer, StaticTransformBroadcaster, TransformException, TransformListener
+
+
+SCAN_FRAME = 'navigation_scan_frame'
+
+
+def front_sector(rotation, size, angle_min, angle_increment):
+    """Return the bearing-ordered input indices for a level or inverted scan plane."""
+    q = rotation
+    zz = 1.0 - 2.0 * (q.x*q.x + q.y*q.y)
+    if abs(zz) < math.cos(1e-4):
+        raise ValueError('LiDAR scan plane must be parallel to the base XY plane')
+
+    yaw = math.atan2(2.0 * (q.x*q.y + q.w*q.z), 1.0 - 2.0 * (q.y*q.y + q.z*q.z))
+    direction = math.copysign(1.0, zz)
+    step = abs(angle_increment)
+    tolerance = max(1e-7, step * 1e-4)
+    rays = []
+    for index in range(size):
+        bearing = math.remainder(yaw + direction * (angle_min + index * angle_increment), math.tau)
+        if abs(bearing) <= math.pi / 2:
+            rays.append((bearing, index))
+    rays.sort()
+
+    # A full revolution can contain both copies of the same boundary ray.
+    unique = []
+    for ray in rays:
+        if not unique or ray[0] - unique[-1][0] > tolerance:
+            unique.append(ray)
+    if not unique or any(
+        abs(right[0] - left[0] - step) > tolerance for left, right in zip(unique, unique[1:])
+    ):
+        raise ValueError('Front sector cannot be represented by evenly spaced rays')
+    return unique[0][0], tuple(index for _, index in unique)
 
 
 class FrontScanFilter(Node):
@@ -18,6 +52,8 @@ class FrontScanFilter(Node):
         super().__init__('amr_front_scan_filter')
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
+        self.static_tf = StaticTransformBroadcaster(self)
+        self.source_frame = None
         self.cache = None
         self.front_scan = self.create_publisher(LaserScan, '/scan_filtered', qos_profile_sensor_data)
         self.create_subscription(LaserScan, '/scan', self.receive_scan, qos_profile_sensor_data)
@@ -26,44 +62,59 @@ class FrontScanFilter(Node):
         size = len(msg.ranges)
         key = (msg.header.frame_id, size, msg.angle_min, msg.angle_increment)
         if (size == 0 or not msg.header.frame_id or not math.isfinite(msg.angle_min)
-                or not math.isfinite(msg.angle_increment) or msg.angle_increment <= 0):
+                or not math.isfinite(msg.angle_increment) or msg.angle_increment == 0
+                or not math.isfinite(msg.time_increment)):
+            return
+        if self.source_frame is not None and msg.header.frame_id != self.source_frame:
+            self.get_logger().error('Raw LiDAR frame changed after the navigation frame was established',
+                                    throttle_duration_sec=5.0)
             return
         if self.cache is None or self.cache[0] != key:
             try:
-                q = self.tf.lookup_transform('base_link', msg.header.frame_id, Time()).transform.rotation
+                sensor_tf = self.tf.lookup_transform('base_link', msg.header.frame_id, Time()).transform
             except TransformException:
                 return
-            # First row of R(base_link <- laser_frame); keep rays with +X projection.
-            xx = 1.0 - 2.0 * (q.y*q.y + q.z*q.z)
-            xy = 2.0 * (q.x*q.y - q.w*q.z)
-            indices = []
-            for i in range(size):
-                angle = msg.angle_min + i*msg.angle_increment
-                if xx*math.cos(angle) + xy*math.sin(angle) >= 0:
-                    indices.append(i)
-            if not indices or indices[-1] - indices[0] + 1 != len(indices):
-                self.get_logger().error('Scan array must be ordered across the front sector',
-                                        throttle_duration_sec=5.0)
+            try:
+                angle_min, indices = front_sector(sensor_tf.rotation, size, msg.angle_min, msg.angle_increment)
+            except ValueError as error:
+                self.get_logger().error(str(error), throttle_duration_sec=5.0)
                 return
-            self.cache = key, indices[0], indices[-1] + 1
-        _, start, end = self.cache
+            self.cache = key, angle_min, indices
+            if self.source_frame is None:
+                virtual_tf = TransformStamped()
+                virtual_tf.header.frame_id = 'base_link'
+                virtual_tf.header.stamp = msg.header.stamp
+                virtual_tf.child_frame_id = SCAN_FRAME
+                virtual_tf.transform.translation = sensor_tf.translation
+                virtual_tf.transform.rotation.w = 1.0
+                self.static_tf.sendTransform(virtual_tf)
+                self.source_frame = msg.header.frame_id
+
+        _, angle_min, indices = self.cache
         result = LaserScan()
         result.header = deepcopy(msg.header)
-        if msg.time_increment > 0:
-            # LaserScan's stamp refers to the first retained ray.
-            ns = round(start * msg.time_increment * 1e9) + Time.from_msg(msg.header.stamp).nanoseconds
+        result.header.frame_id = SCAN_FRAME
+        if msg.time_increment != 0.0:
+            stride = indices[1] - indices[0] if len(indices) > 1 else 1
+            if abs(stride) != 1 or any(b - a != stride for a, b in zip(indices, indices[1:])):
+                self.get_logger().error('Timed scan crosses the sweep boundary inside the front sector',
+                                        throttle_duration_sec=5.0)
+                return
+            # The stamp is the time of array element zero, even if it was acquired last.
+            ns = round(indices[0] * msg.time_increment * 1e9) + Time.from_msg(msg.header.stamp).nanoseconds
             result.header.stamp = Time(nanoseconds=ns).to_msg()
-        result.angle_increment = msg.angle_increment
-        result.angle_min = msg.angle_min + start * msg.angle_increment
-        result.angle_max = msg.angle_min + (end - 1) * msg.angle_increment
-        result.time_increment, result.scan_time = msg.time_increment, msg.scan_time
+            result.time_increment = stride * msg.time_increment
+        result.angle_increment = abs(msg.angle_increment)
+        result.angle_min = angle_min
+        result.angle_max = angle_min + (len(indices) - 1) * result.angle_increment
+        result.scan_time = msg.scan_time
         result.range_min, result.range_max = msg.range_min, msg.range_max
         result.ranges = [
             float('nan') if math.isfinite(value) and not msg.range_min <= value <= msg.range_max
-            else value for value in msg.ranges[start:end]
+            else value for value in (msg.ranges[index] for index in indices)
         ]
         if len(msg.intensities) == size:
-            result.intensities = msg.intensities[start:end]
+            result.intensities = [msg.intensities[index] for index in indices]
         self.front_scan.publish(result)
 
 def main():

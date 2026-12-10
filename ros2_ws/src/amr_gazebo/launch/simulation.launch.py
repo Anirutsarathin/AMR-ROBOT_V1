@@ -99,9 +99,50 @@ def with_sensors(urdf, config, enable_lidar):
     return ET.tostring(robot, encoding='unicode')
 
 
+def spawn_pose(context, world_file, approved_params):
+    """Resolve the default or requested spawn and check factory clearance."""
+    default = (0.0, 0.0, 0.0)
+    factory = Path(world_file).name == 'factory_world.sdf'
+    if factory:
+        world = ET.parse(world_file).getroot().find('world')
+        reference = tuple(map(float, world.findtext("frame[@name='start_a']/pose").split()))
+        default = (reference[0], reference[1], reference[5])
+
+    pose = []
+    for argument, fallback in zip(('spawn_x', 'spawn_y', 'spawn_yaw'), default):
+        value = LaunchConfiguration(argument).perform(context)
+        pose.append(float(value) if value else fallback)
+    x, y, yaw = pose
+    if not all(math.isfinite(value) for value in pose):
+        raise ValueError('Spawn x, y and yaw must be finite')
+    if factory:
+        # Circumscribed radius of the conservative loaded footprint, for any yaw.
+        with approved_params.open(encoding='utf-8') as params:
+            corners = yaml.safe_load(params)['navigation']['loaded_footprint_v30']
+        radius = max(math.hypot(x, y) for x, y in corners)
+        east = float(world.findtext("model[@name='east_wall']/pose").split()[0])
+        north = float(world.findtext("model[@name='north_wall']/pose").split()[1])
+        if abs(x) >= east or abs(y) >= north:
+            raise ValueError('Factory spawn must be inside the perimeter walls')
+        for obstacle in world.findall('model'):
+            size = obstacle.findtext('link/collision/geometry/box/size')
+            if size is None:
+                continue
+            ox, oy, *_ = map(float, obstacle.findtext('pose').split())
+            sx, sy, _ = map(float, size.split())
+            distance = math.hypot(max(abs(x-ox)-sx/2, 0), max(abs(y-oy)-sy/2, 0))
+            if distance <= radius:
+                raise ValueError(f"Factory spawn intersects the footprint clearance of {obstacle.get('name')}")
+    return x, y, yaw
+
+
 def simulation_nodes(context, share, description):
     """Expand the installed description and start the simulator."""
     world_file = LaunchConfiguration('world').perform(context)
+    aliases = {'empty': 'empty_world.sdf', 'factory': 'factory_world.sdf'}
+    if world_file in aliases:
+        world_file = str(share / 'worlds' / aliases[world_file])
+    x, y, yaw = spawn_pose(context, world_file, description / 'config/robot_parameters.yaml')
     params_file = LaunchConfiguration('params_file').perform(context)
     drive = LaunchConfiguration('drive').perform(context) == 'true'
     use_sensors = LaunchConfiguration('sensors').perform(context) == 'true'
@@ -167,6 +208,7 @@ def simulation_nodes(context, share, description):
             executable='create',
             arguments=[
                 '-world', 'amr_empty', '-name', 'amr_v2',
+                '-x', str(x), '-y', str(y), '-Y', str(yaw),
                 '-string', simulator_urdf, '-z', LaunchConfiguration('spawn_z'),
             ],
             output='screen',
@@ -253,7 +295,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             'world', default_value=str(share / 'worlds/empty_world.sdf'),
-            description='SDF world path. The world must be named amr_empty.',
+            description='empty, factory, or an SDF path. The internal world name must be amr_empty.',
         ),
         DeclareLaunchArgument(
             'params_file', default_value=str(description / 'config/robot_parameters.yaml'),
@@ -284,5 +326,8 @@ def generate_launch_description():
         DeclareLaunchArgument('software_rendering', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('enable_loading_rack', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('spawn_z', default_value='0.010', description='Initial height in m.'),
+        DeclareLaunchArgument('spawn_x', default_value='', description='Initial X in m; world default if empty.'),
+        DeclareLaunchArgument('spawn_y', default_value='', description='Initial Y in m; world default if empty.'),
+        DeclareLaunchArgument('spawn_yaw', default_value='', description='Initial yaw in rad; world default if empty.'),
         OpaqueFunction(function=simulation_nodes, args=[share, description]),
     ])

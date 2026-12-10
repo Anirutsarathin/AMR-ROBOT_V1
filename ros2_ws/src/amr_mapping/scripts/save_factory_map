@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Save the live map and, optionally, a separate SLAM graph without overwriting."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=Path.cwd(), help='Parent output directory')
+    parser.add_argument('--name', default='factory_v1')
+    parser.add_argument('--pose-graph', action='store_true')
+    args = parser.parse_args()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', args.name):
+        parser.error('Map name must contain only letters, digits, underscores or hyphens')
+
+    root = args.output.resolve() / args.name
+    root.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        root.mkdir()
+    except FileExistsError:
+        parser.exit(1, f'Output already exists: {root}\n')
+
+    occupancy = root / 'occupancy'
+    occupancy.mkdir()
+    stem = occupancy / args.name
+    try:
+        subprocess.run([
+            'ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-t', '/map',
+            '-f', str(stem), '--fmt', 'pgm', '--mode', 'trinary',
+            # Nav2 encodes unknown cells as gray 205, or about 0.196 occupancy on reload.
+            '--free', '0.15', '--occ', '0.65',
+            '--ros-args', '-p', 'save_map_timeout:=10.0', '-p', 'map_subscribe_transient_local:=true',
+        ], check=True, timeout=35)
+        if not all(stem.with_suffix(ext).is_file() for ext in ('.pgm', '.yaml')):
+            raise RuntimeError('Map saver did not create both the PGM and YAML')
+        if args.pose_graph:
+            graph = root / 'pose_graph'
+            graph.mkdir()
+            graph_stem = graph / args.name
+            request = json.dumps({'filename': str(graph_stem)})
+            subprocess.run([
+                'ros2', 'service', 'call', '/slam_toolbox/serialize_map',
+                'slam_toolbox/srv/SerializePoseGraph', request,
+            ], check=True, timeout=45)
+            if not all(graph_stem.with_suffix(ext).is_file() for ext in ('.posegraph', '.data')):
+                raise RuntimeError('SLAM Toolbox did not create both pose graph files')
+    except (subprocess.SubprocessError, RuntimeError) as error:
+        parser.exit(1, f'Save incomplete in {root}: {error}\n')
+    print(stem.with_suffix('.yaml'))
+
+
+if __name__ == '__main__':
+    main()

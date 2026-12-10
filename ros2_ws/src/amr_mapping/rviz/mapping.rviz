@@ -1,0 +1,98 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 43; 46; 51
+    Fixed Frame: map
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Factory occupancy map
+      Enabled: true
+      Topic:
+        Value: /map
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+      Alpha: 0.9
+    - Class: rviz_default_plugins/Grid
+      Name: Ground grid
+      Enabled: true
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/RobotModel
+      Name: AMR
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+      Enabled: true
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Show Names: false
+      Show Arrows: false
+      Marker Scale: 0.25
+    - Class: rviz_default_plugins/LaserScan
+      Name: Raw LiDAR
+      Enabled: false
+      Topic:
+        Value: /scan
+        Reliability Policy: Best Effort
+      Color Transformer: FlatColor
+      Color: 236; 132; 85
+      Size (Pixels): 3
+      Style: Points
+    - Class: rviz_default_plugins/LaserScan
+      Name: Front LiDAR
+      Enabled: true
+      Topic:
+        Value: /scan_filtered
+        Reliability Policy: Best Effort
+      Color Transformer: FlatColor
+      Color: 84; 225; 144
+      Size (Pixels): 4
+      Style: Points
+    - Class: rviz_default_plugins/Odometry
+      Name: Wheel odometry trail
+      Enabled: false
+      Topic:
+        Value: /odom
+      Keep: 300
+      Position Tolerance: 0.04
+      Angle Tolerance: 0.08
+      Shape:
+        Color: 237; 157; 65
+        Shaft Length: 0.09
+        Shaft Radius: 0.012
+        Head Length: 0.04
+        Head Radius: 0.022
+      Covariance:
+        Value: false
+    - Class: rviz_default_plugins/Odometry
+      Name: EKF trail
+      Enabled: true
+      Topic:
+        Value: /odometry/filtered
+      Keep: 300
+      Position Tolerance: 0.04
+      Angle Tolerance: 0.08
+      Shape:
+        Color: 89; 187; 245
+        Shaft Length: 0.09
+        Shaft Radius: 0.012
+        Head Length: 0.04
+        Head Radius: 0.022
+      Covariance:
+        Value: false
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 59
+      X: 4.8
+      Y: 3.1
+      Angle: 0
+      Target Frame: map
+Window Geometry:
+  Width: 1350
+  Height: 850
