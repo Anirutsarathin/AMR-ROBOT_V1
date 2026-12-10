@@ -1,0 +1,74 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 43; 46; 51
+    Fixed Frame: map
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Factory occupancy map
+      Enabled: true
+      Topic:
+        Value: /map
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+      Alpha: 0.9
+    - Class: rviz_default_plugins/Grid
+      Name: Ground grid
+      Enabled: true
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/RobotModel
+      Name: AMR
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+      Enabled: true
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Show Names: false
+      Show Arrows: false
+      Marker Scale: 0.25
+    - Class: rviz_default_plugins/LaserScan
+      Name: Front LiDAR
+      Enabled: true
+      Topic:
+        Value: /scan_filtered
+        Reliability Policy: Best Effort
+      Color Transformer: FlatColor
+      Color: 84; 225; 144
+      Size (Pixels): 4
+      Style: Points
+    - Class: rviz_default_plugins/PoseWithCovariance
+      Name: AMCL pose
+      Enabled: true
+      Topic:
+        Value: /amcl_pose
+        Durability Policy: Transient Local
+    - Class: nav2_rviz_plugins/ParticleCloud
+      Name: AMCL particles
+      Enabled: true
+      Topic:
+        Value: /particle_cloud
+        Reliability Policy: Best Effort
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 59
+      X: 4.8
+      Y: 3.1
+      Angle: 0
+      Target Frame: map
+Window Geometry:
+  Width: 1350
+  Height: 850

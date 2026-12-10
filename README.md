@@ -44,3 +44,5 @@ ros2 launch amr_mapping mapping.launch.py
 ```
 
 See the [factory mapping guide](docs/SLAM_MAPPING.md) for keyboard controls, the installed map path, A/B poses, and known simulation limitations. Physical hardware commands require explicit approval.
+
+See the [project roadmap](docs/ROADMAP.md) for AMCL localization and the planned prototype factory map.
